@@ -1,0 +1,559 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Media</title>
+<link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>🎬</text></svg>">
+<style>
+  *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+  /* D-pad / remote focus ring for Fire TV — thick so it's visible from the couch */
+  :focus { outline: 4px solid var(--accent); outline-offset: 4px; }
+  :focus:not(:focus-visible) { outline: none; }
+  :focus-visible { outline: 4px solid var(--accent); outline-offset: 4px; }
+  :root {
+    --bg: #0d0d0d;
+    --card: #1a1a1a;
+    --border: #2a2a2a;
+    --accent: #e50914;
+    --text: #e8e8e8;
+    --muted: #888;
+    --radius: 8px;
+  }
+  body {
+    background: var(--bg);
+    color: var(--text);
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+    min-height: 100vh;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+  }
+  .screen { display: none; width: 100%; max-width: 640px; padding: 24px; }
+  .screen.active { display: block; }
+
+  /* LANDING */
+  #screen-landing { text-align: center; }
+  .enter-btn {
+    background: var(--accent);
+    color: #fff;
+    border: none;
+    border-radius: var(--radius);
+    font-size: 2rem;
+    font-weight: 700;
+    padding: 32px 80px;
+    cursor: pointer;
+    letter-spacing: 4px;
+    transition: opacity .15s;
+  }
+  .enter-btn:hover { opacity: .85; }
+
+  /* PIN */
+  #screen-pin { text-align: center; }
+  .pin-dots {
+    display: flex;
+    justify-content: center;
+    gap: 16px;
+    margin: 32px 0 24px;
+  }
+  .dot {
+    width: 18px; height: 18px;
+    border-radius: 50%;
+    border: 2px solid var(--muted);
+    transition: background .1s, border-color .1s;
+  }
+  .dot.filled { background: var(--accent); border-color: var(--accent); }
+  .keypad {
+    display: grid;
+    grid-template-columns: repeat(3, 1fr);
+    gap: 12px;
+    max-width: 300px;
+    margin: 0 auto;
+  }
+  .key {
+    background: var(--card);
+    border: 1px solid var(--border);
+    color: var(--text);
+    border-radius: var(--radius);
+    font-size: 1.4rem;
+    font-weight: 600;
+    padding: 18px;
+    cursor: pointer;
+    transition: background .1s;
+    user-select: none;
+  }
+  .key:hover { background: #2a2a2a; }
+  .key:active { background: #333; }
+  .shake { animation: shake .3s ease; }
+  @keyframes shake {
+    0%,100%{transform:translateX(0)}
+    20%{transform:translateX(-8px)}
+    40%{transform:translateX(8px)}
+    60%{transform:translateX(-6px)}
+    80%{transform:translateX(6px)}
+  }
+  .pin-error { color: var(--accent); min-height: 20px; font-size: .9rem; margin-bottom: 8px; }
+
+  /* SEARCH */
+  .search-section { margin-bottom: 28px; }
+  .section-label {
+    font-size: .8rem;
+    text-transform: uppercase;
+    letter-spacing: 2px;
+    color: var(--muted);
+    margin-bottom: 10px;
+  }
+  .search-row { display: flex; gap: 10px; }
+  .search-input {
+    flex: 1;
+    background: var(--card);
+    border: 1px solid var(--border);
+    color: var(--text);
+    border-radius: var(--radius);
+    padding: 14px 16px;
+    font-size: 1.1rem;
+    outline: none;
+    transition: border-color .15s;
+  }
+  .search-input:focus { border-color: var(--accent); }
+  .btn {
+    background: var(--accent);
+    color: #fff;
+    border: none;
+    border-radius: var(--radius);
+    padding: 14px 24px;
+    font-size: 1rem;
+    font-weight: 700;
+    cursor: pointer;
+    transition: opacity .15s;
+    white-space: nowrap;
+  }
+  .btn:hover { opacity: .85; }
+  .btn:disabled { opacity: .4; cursor: default; }
+  .btn-ghost {
+    background: transparent;
+    color: var(--muted);
+    border: 1px solid var(--border);
+    border-radius: var(--radius);
+    padding: 10px 20px;
+    font-size: .95rem;
+    cursor: pointer;
+    transition: color .15s, border-color .15s;
+  }
+  .btn-ghost:hover { color: var(--text); border-color: var(--text); }
+  .btn-xs {
+    background: transparent;
+    color: var(--muted);
+    border: 1px solid var(--border);
+    border-radius: var(--radius);
+    padding: 4px 12px;
+    font-size: .78rem;
+    cursor: pointer;
+    transition: color .15s, border-color .15s;
+  }
+  .btn-xs:hover { color: var(--text); border-color: var(--text); }
+
+  .spinner {
+    display: inline-block;
+    width: 14px; height: 14px;
+    border: 2px solid var(--border);
+    border-top-color: var(--accent);
+    border-radius: 50%;
+    animation: spin .7s linear infinite;
+    vertical-align: middle;
+    margin-left: 6px;
+  }
+  @keyframes spin { to { transform: rotate(360deg); } }
+
+  .status-msg { margin-top: 12px; color: var(--muted); min-height: 24px; font-size: .9rem; }
+
+  /* DOWNLOADS QUEUE */
+  #downloads-section { margin-top: 8px; border-top: 1px solid var(--border); padding-top: 24px; }
+  .downloads-header {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    margin-bottom: 12px;
+  }
+  .dl-item {
+    background: var(--card);
+    border: 1px solid var(--border);
+    border-radius: var(--radius);
+    padding: 12px 16px;
+    margin-bottom: 8px;
+  }
+  .dl-item.done  { border-color: #166534; }
+  .dl-item.error { border-color: #7f1d1d; }
+  .dl-item-title { font-size: .9rem; font-weight: 600; margin-bottom: 8px; }
+  .dl-progress-wrap {
+    background: var(--border);
+    border-radius: 999px;
+    height: 5px;
+    overflow: hidden;
+    margin-bottom: 6px;
+  }
+  .dl-progress-fill {
+    height: 100%;
+    background: var(--accent);
+    border-radius: 999px;
+    width: 0%;
+    transition: width .5s ease;
+  }
+  .dl-progress-fill.done  { background: #22c55e; }
+  .dl-progress-fill.error { background: #7f1d1d; }
+  .dl-status { font-size: .78rem; color: var(--muted); }
+  .dl-status.done  { color: #22c55e; }
+  .dl-status.error { color: #f87171; }
+
+  /* RESULTS */
+  #screen-results h2 { margin-bottom: 16px; font-size: 1rem; color: var(--muted); font-weight: 400; }
+  .result-list { list-style: none; display: flex; flex-direction: column; gap: 8px; }
+  .result-item {
+    background: var(--card);
+    border: 1px solid var(--border);
+    border-radius: var(--radius);
+    padding: 14px 16px;
+    cursor: pointer;
+    transition: border-color .15s, background .15s;
+  }
+  .result-item:hover { border-color: var(--accent); background: #1f1f1f; }
+  .result-title { font-size: 1rem; font-weight: 600; margin-bottom: 6px; }
+  .result-meta { font-size: .85rem; color: var(--muted); display: flex; gap: 16px; flex-wrap: wrap; }
+  .search-again { margin-top: 16px; }
+
+  /* CONFIRM */
+  #screen-confirm .card {
+    background: var(--card);
+    border: 1px solid var(--border);
+    border-radius: var(--radius);
+    padding: 24px;
+    margin-bottom: 24px;
+  }
+  .confirm-title { font-size: 1.2rem; font-weight: 700; margin-bottom: 12px; }
+  .confirm-meta { color: var(--muted); font-size: .9rem; display: flex; gap: 20px; flex-wrap: wrap; }
+  .confirm-actions { display: flex; gap: 12px; flex-wrap: wrap; }
+</style>
+</head>
+<body>
+
+<!-- LANDING -->
+<div id="screen-landing" class="screen active">
+  <button class="enter-btn" onclick="showPin()">&#9654; ENTER</button>
+</div>
+
+<!-- PIN -->
+<div id="screen-pin" class="screen">
+  <div class="pin-dots" id="pin-dots">
+    <div class="dot" id="d0"></div>
+    <div class="dot" id="d1"></div>
+    <div class="dot" id="d2"></div>
+    <div class="dot" id="d3"></div>
+  </div>
+  <div class="pin-error" id="pin-error"></div>
+  <div class="keypad">
+    <button class="key" onclick="pinKey('1')">1</button>
+    <button class="key" onclick="pinKey('2')">2</button>
+    <button class="key" onclick="pinKey('3')">3</button>
+    <button class="key" onclick="pinKey('4')">4</button>
+    <button class="key" onclick="pinKey('5')">5</button>
+    <button class="key" onclick="pinKey('6')">6</button>
+    <button class="key" onclick="pinKey('7')">7</button>
+    <button class="key" onclick="pinKey('8')">8</button>
+    <button class="key" onclick="pinKey('9')">9</button>
+    <button class="key" onclick="pinClear()">CLR</button>
+    <button class="key" onclick="pinKey('0')">0</button>
+    <button class="key" onclick="pinBackspace()">&#9003;</button>
+  </div>
+</div>
+
+<!-- SEARCH -->
+<div id="screen-search" class="screen">
+  <div class="search-section">
+    <div class="section-label">Movies</div>
+    <div class="search-row">
+      <input id="movie-input" class="search-input" type="text" placeholder="Title…"
+             onkeydown="if(event.key==='Enter')doSearch('movie')">
+      <button class="btn" id="movie-btn" onclick="doSearch('movie')">GET</button>
+    </div>
+    <div class="status-msg" id="movie-status"></div>
+  </div>
+  <div class="search-section">
+    <div class="section-label">TV Shows</div>
+    <div class="search-row">
+      <input id="tv-input" class="search-input" type="text" placeholder="Title…"
+             onkeydown="if(event.key==='Enter')doSearch('tv')">
+      <button class="btn" id="tv-btn" onclick="doSearch('tv')">GET</button>
+    </div>
+    <div class="status-msg" id="tv-status"></div>
+  </div>
+  <div class="search-section">
+    <div class="section-label">Music</div>
+    <div class="search-row">
+      <input id="music-input" class="search-input" type="text" placeholder="Artist or album…"
+             onkeydown="if(event.key==='Enter')doSearch('music')">
+      <button class="btn" id="music-btn" onclick="doSearch('music')">GET</button>
+    </div>
+    <div class="status-msg" id="music-status"></div>
+  </div>
+
+  <!-- DOWNLOADS QUEUE -->
+  <div id="downloads-section" style="display:none">
+    <div class="downloads-header">
+      <span class="section-label" style="margin-bottom:0">Downloads</span>
+      <button class="btn-xs" onclick="clearCompleted()">Clear completed</button>
+    </div>
+    <div id="downloads-list"></div>
+  </div>
+</div>
+
+<!-- RESULTS -->
+<div id="screen-results" class="screen">
+  <h2 id="results-heading"></h2>
+  <ul class="result-list" id="result-list"></ul>
+  <div class="search-again">
+    <button class="btn-ghost" onclick="goSearch()">&#8592; Search again</button>
+  </div>
+</div>
+
+<!-- CONFIRM -->
+<div id="screen-confirm" class="screen">
+  <div class="card">
+    <div class="confirm-title" id="conf-title"></div>
+    <div class="confirm-meta">
+      <span id="conf-size"></span>
+      <span id="conf-files"></span>
+      <span id="conf-seeders"></span>
+    </div>
+  </div>
+  <div class="confirm-actions">
+    <button class="btn" id="dl-btn" onclick="startDownload()">&#8595; Download</button>
+    <button class="btn-ghost" onclick="goResults()">&#8592; Back to results</button>
+  </div>
+</div>
+
+<script>
+const BASE = location.pathname.replace(/\/$/, '');
+let token = sessionStorage.getItem('token') || null;
+let results = [];
+let selected = null;
+let currentType = null;
+
+// [{title, type, infohash, pct, done, error}]
+let downloads = [];
+let pollTimer = null;
+
+function show(id) {
+  document.querySelectorAll('.screen').forEach(s => s.classList.remove('active'));
+  const screen = document.getElementById('screen-' + id);
+  screen.classList.add('active');
+  // Give focus to first interactive element so the Fire TV remote can navigate immediately
+  setTimeout(() => {
+    const el = screen.querySelector('button:not([disabled]), input, [tabindex="0"]');
+    if (el) el.focus();
+  }, 50);
+}
+
+function showPin() { pinReset(); show('pin'); }
+
+function goSearch() { show('search'); }
+function goResults() { show('results'); }
+
+// ── PIN ──────────────────────────────────────────────────────────────────────
+let pinVal = '';
+
+function updateDots() {
+  for (let i = 0; i < 4; i++)
+    document.getElementById('d' + i).classList.toggle('filled', i < pinVal.length);
+}
+
+function pinKey(d) {
+  if (pinVal.length >= 4) return;
+  pinVal += d;
+  updateDots();
+  if (pinVal.length === 4) submitPin();
+}
+
+function pinBackspace() { pinVal = pinVal.slice(0, -1); updateDots(); }
+function pinClear()     { pinVal = ''; updateDots(); }
+
+function pinReset() {
+  pinVal = '';
+  updateDots();
+  document.getElementById('pin-error').textContent = '';
+  document.getElementById('pin-dots').classList.remove('shake');
+}
+
+async function submitPin() {
+  const r = await fetch(BASE + '/api/auth', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ pin: pinVal })
+  });
+  if (r.ok) {
+    const data = await r.json();
+    token = data.token;
+    sessionStorage.setItem('token', token);
+    goSearch();
+  } else {
+    document.getElementById('pin-error').textContent = 'Wrong PIN';
+    const dots = document.getElementById('pin-dots');
+    dots.classList.remove('shake');
+    void dots.offsetWidth;
+    dots.classList.add('shake');
+    setTimeout(() => { pinVal = ''; updateDots(); }, 350);
+  }
+}
+
+// ── SEARCH ───────────────────────────────────────────────────────────────────
+async function doSearch(type) {
+  currentType = type;
+  const q = document.getElementById(type + '-input').value.trim();
+  if (!q) return;
+  const btn    = document.getElementById(type + '-btn');
+  const status = document.getElementById(type + '-status');
+  btn.disabled = true;
+  status.innerHTML = 'Searching… <span class="spinner"></span>';
+  try {
+    const endpoint = type === 'movie'
+      ? BASE + '/api/search?q=' + encodeURIComponent(q)
+      : BASE + '/api/' + type + '/search?q=' + encodeURIComponent(q);
+    const r = await fetch(endpoint, { headers: { 'Authorization': 'Bearer ' + token } });
+    if (r.status === 401) { token = null; sessionStorage.removeItem('token'); showPin(); return; }
+    if (!r.ok) {
+      status.textContent = 'Server error ' + r.status + ': ' + (await r.text()).slice(0, 150);
+      btn.disabled = false;
+      return;
+    }
+    results = await r.json();
+    status.textContent = '';
+    btn.disabled = false;
+    showResults(q);
+  } catch (e) {
+    status.textContent = 'Error: ' + e.message;
+    btn.disabled = false;
+  }
+}
+
+function showResults(q) {
+  const list    = document.getElementById('result-list');
+  const heading = document.getElementById('results-heading');
+  heading.textContent = results.length
+    ? results.length + ' result' + (results.length > 1 ? 's' : '') + ' for "' + q + '"'
+    : 'No results for "' + q + '"';
+  list.innerHTML = '';
+  results.forEach((r, i) => {
+    const li = document.createElement('li');
+    li.className = 'result-item';
+    li.setAttribute('tabindex', '0');
+    li.innerHTML = `
+      <div class="result-title">${i + 1}. ${r.title.length > 80 ? r.title.slice(0, 80) + '…' : r.title}</div>
+      <div class="result-meta">
+        <span>${r.size_str}</span>
+        <span>${r.files} file${r.files !== 1 ? 's' : ''}</span>
+        <span>${r.seeders} seeders</span>
+      </div>`;
+    li.onclick = () => showConfirm(r);
+    li.onkeydown = e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); showConfirm(r); } };
+    list.appendChild(li);
+  });
+  show('results');
+}
+
+// ── CONFIRM ──────────────────────────────────────────────────────────────────
+function showConfirm(r) {
+  selected = r;
+  document.getElementById('conf-title').textContent    = r.title;
+  document.getElementById('conf-size').textContent     = r.size_str;
+  document.getElementById('conf-files').textContent    = r.files + ' file' + (r.files !== 1 ? 's' : '');
+  document.getElementById('conf-seeders').textContent  = r.seeders + ' seeders';
+  document.getElementById('dl-btn').disabled = false;
+  show('confirm');
+}
+
+// ── DOWNLOAD QUEUE ────────────────────────────────────────────────────────────
+async function startDownload() {
+  document.getElementById('dl-btn').disabled = true;
+  const entry = { title: selected.title, type: currentType, infohash: null, pct: 0, done: false, error: null };
+  downloads.unshift(entry);
+  renderDownloads();
+  show('search');
+
+  try {
+    const endpoint = currentType === 'movie'
+      ? BASE + '/api/download'
+      : BASE + '/api/' + currentType + '/download';
+    const r = await fetch(endpoint, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', 'Authorization': 'Bearer ' + token },
+      body: JSON.stringify({ torrent_id: selected.id })
+    });
+    if (!r.ok) { entry.error = 'Failed: ' + (await r.text()).slice(0, 100); renderDownloads(); return; }
+    const { infohash } = await r.json();
+    entry.infohash = infohash;
+    renderDownloads();
+    schedulePoll();
+  } catch (e) {
+    entry.error = e.message;
+    renderDownloads();
+  }
+}
+
+function schedulePoll() {
+  clearTimeout(pollTimer);
+  pollTimer = setTimeout(pollAll, 5000);
+}
+
+async function pollAll() {
+  const active = downloads.filter(d => d.infohash && !d.done && !d.error);
+  if (!active.length) return;
+  await Promise.all(active.map(async d => {
+    try {
+      const r = await fetch(BASE + '/api/status/' + d.infohash, {
+        headers: { 'Authorization': 'Bearer ' + token }
+      });
+      const data = await r.json();
+      d.pct = data.pct || 0;
+      if (d.pct >= 100 || data.done) d.done = true;
+    } catch {}
+  }));
+  renderDownloads();
+  if (downloads.some(d => d.infohash && !d.done && !d.error)) schedulePoll();
+}
+
+function renderDownloads() {
+  const section = document.getElementById('downloads-section');
+  const list    = document.getElementById('downloads-list');
+  if (!downloads.length) { section.style.display = 'none'; return; }
+  section.style.display = 'block';
+  list.innerHTML = downloads.map(d => {
+    const pct       = d.pct || 0;
+    const fillClass = d.done ? 'done' : d.error ? 'error' : '';
+    const itemClass = d.done ? 'done' : d.error ? 'error' : '';
+    const statusTxt = d.error
+      ? d.error
+      : d.done
+        ? '&#10003; Done'
+        : d.infohash
+          ? pct + '% <span class="spinner"></span>'
+          : 'Starting…';
+    const label = d.title.length > 72 ? d.title.slice(0, 72) + '…' : d.title;
+    return `<div class="dl-item ${itemClass}">
+      <div class="dl-item-title">${label}</div>
+      <div class="dl-progress-wrap">
+        <div class="dl-progress-fill ${fillClass}" style="width:${d.done ? 100 : pct}%"></div>
+      </div>
+      <div class="dl-status ${fillClass}">${statusTxt}</div>
+    </div>`;
+  }).join('');
+}
+
+function clearCompleted() {
+  downloads = downloads.filter(d => !d.done && !d.error);
+  renderDownloads();
+}
+
+// ── INIT ─────────────────────────────────────────────────────────────────────
+if (token) goSearch(); else show('landing');
+</script>
+</body>
+</html>

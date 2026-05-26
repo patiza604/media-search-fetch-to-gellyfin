@@ -1,0 +1,15 @@
+# sensitive config — never commit
+config.py
+
+# python
+__pycache__/
+*.py[cod]
+.venv/
+
+# generated favicons
+favicon.ico
+favicon.svg
+
+# misc
+*.apk
+.DS_Store
