@@ -237,7 +237,7 @@
 <body>
 
 <!-- LANDING -->
-<div id="screen-landing" class="screen active">
+<div id="screen-landing" class="screen">
   <button class="enter-btn" onclick="showPin()">&#9654; ENTER</button>
 </div>
 
@@ -333,7 +333,13 @@
 
 <script>
 const BASE = location.pathname.replace(/\/$/, '');
-let token = sessionStorage.getItem('token') || null;
+// The provider's public proxy serves this page sandboxed (no same-origin), where sessionStorage throws.
+const store = {
+  get(k) { try { return sessionStorage.getItem(k); } catch (e) { return null; } },
+  set(k, v) { try { sessionStorage.setItem(k, v); } catch (e) {} },
+  del(k) { try { sessionStorage.removeItem(k); } catch (e) {} }
+};
+let token = store.get('token') || null;
 let results = [];
 let selected = null;
 let currentType = null;
@@ -386,16 +392,17 @@ function pinReset() {
 async function submitPin() {
   const r = await fetch(BASE + '/api/auth', {
     method: 'POST',
+    credentials: 'include',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({ pin: pinVal })
   });
   if (r.ok) {
     const data = await r.json();
     token = data.token;
-    sessionStorage.setItem('token', token);
+    store.set('token', token);
     goSearch();
   } else {
-    document.getElementById('pin-error').textContent = 'Wrong PIN';
+    document.getElementById('pin-error').textContent = (r.status === 429) ? 'Too many tries, wait a bit' : 'Wrong PIN';
     const dots = document.getElementById('pin-dots');
     dots.classList.remove('shake');
     void dots.offsetWidth;
@@ -418,7 +425,7 @@ async function doSearch(type) {
       ? BASE + '/api/search?q=' + encodeURIComponent(q)
       : BASE + '/api/' + type + '/search?q=' + encodeURIComponent(q);
     const r = await fetch(endpoint, { headers: { 'Authorization': 'Bearer ' + token } });
-    if (r.status === 401) { token = null; sessionStorage.removeItem('token'); showPin(); return; }
+    if (r.status === 401) { token = null; store.del('token'); showPin(); return; }
     if (!r.ok) {
       status.textContent = 'Server error ' + r.status + ': ' + (await r.text()).slice(0, 150);
       btn.disabled = false;
@@ -553,7 +560,58 @@ function clearCompleted() {
 }
 
 // ── INIT ─────────────────────────────────────────────────────────────────────
-if (token) goSearch(); else show('landing');
+// 2026-12-26: no ENTER screen. A device that already entered the PIN is recognised by its cookie (/api/me) and goes straight in;
+// otherwise the PIN screen is shown. (The cookie is set by the server: the sandboxed page cannot use localStorage.)
+(async function init() {
+  if (token) { goSearch(); return; }
+  try {
+    const r = await fetch(BASE + '/api/me', { credentials: 'include' });
+    if (r.ok) { token = (await r.json()).token; goSearch(); return; }
+  } catch (e) {}
+  showPin();
+})();
+</script>
+<script>
+// Remote (D-pad) navigation for TV WebViews that do not move focus between buttons by themselves.
+(function () {
+  function visible(el) { const r = el.getBoundingClientRect(); return r.width > 0 && r.height > 0; }
+  function candidates() {
+    const scr = document.querySelector('.screen.active') || document.body;
+    return Array.prototype.slice.call(
+      scr.querySelectorAll('button:not([disabled]), input, a[href], [tabindex="0"]')).filter(visible);
+  }
+  const DIRS = { ArrowUp: [0, -1], ArrowDown: [0, 1], ArrowLeft: [-1, 0], ArrowRight: [1, 0] };
+  document.addEventListener('keydown', function (e) {
+    const dir = DIRS[e.key];
+    if (!dir) return;
+    const cur = document.activeElement;
+    if (cur && cur.tagName === 'INPUT' && dir[0] !== 0) return;   // keep caret movement in text boxes
+    const list = candidates();
+    if (!cur || list.indexOf(cur) < 0) {
+      if (list[0]) { list[0].focus(); e.preventDefault(); }
+      return;
+    }
+    const cr = cur.getBoundingClientRect();
+    const cx = cr.left + cr.width / 2, cy = cr.top + cr.height / 2;
+    let best = null, bestScore = Infinity;
+    list.forEach(function (el) {
+      if (el === cur) return;
+      const r = el.getBoundingClientRect();
+      const dx = r.left + r.width / 2 - cx, dy = r.top + r.height / 2 - cy;
+      const along = dx * dir[0] + dy * dir[1];
+      if (along <= 1) return;
+      const across = Math.abs(dx * dir[1]) + Math.abs(dy * dir[0]);
+      const score = along + across * 2;
+      if (score < bestScore) { bestScore = score; best = el; }
+    });
+    if (best) { best.focus(); best.scrollIntoView({ block: 'nearest' }); e.preventDefault(); }
+  });
+  function focusFirst() {
+    const list = candidates();
+    if (list[0] && list.indexOf(document.activeElement) < 0) list[0].focus();
+  }
+  window.addEventListener('load', function () { setTimeout(focusFirst, 300); });
+})();
 </script>
 </body>
 </html>

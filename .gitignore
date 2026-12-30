@@ -13,3 +13,10 @@ favicon.svg
 # misc
 *.apk
 .DS_Store
+
+# session tokens / device creds
+devices.json
+
+# local safety backups
+*.bak
+*.bak-*
